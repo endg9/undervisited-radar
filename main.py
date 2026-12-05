@@ -344,22 +344,16 @@ def _prob(feat):
 
 def _platform_drift(games):
     """Total daily visits, last day / first day, over ALL games."""
-    if not games:
-        return 1.0
-    n_days = 0
     totals = []
-    for g in games:
-        daily = _parse_daily(_lookup(g, DAILY_ALIASES))
-        if daily:
-            n_days = max(n_days, len(daily))
-    if n_days == 0:
-        return 1.0
-    totals = [0.0] * n_days
-    for g in games:
-        daily = _parse_daily(_lookup(g, DAILY_ALIASES))
+    for game in games:
+        daily = _parse_daily(_lookup(game, DAILY_ALIASES))
+        if not daily:
+            continue
+        if len(daily) > len(totals):
+            totals.extend([0.0] * (len(daily) - len(totals)))
         for i, v in enumerate(daily):
             totals[i] += v
-    if totals[0] <= 0 or totals[-1] <= 0:
+    if len(totals) < 2 or totals[0] <= 0 or totals[-1] <= 0:
         return 1.0
     return totals[-1] / totals[0]
 
