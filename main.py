@@ -39,43 +39,82 @@ DRIFT_GATE = 1.08
 # A drift at or above this means a viral week (11-18 breakouts in practice):
 # always output the full shortlist of 10.
 VIRAL_DRIFT = 1.70
-# Expected number of breakouts from the drift, least-squares fit on the 12
-# practice snapshots (T ~= -11.08 + 11.66 * drift).
+# A drift below this means a quiet week (1.17-1.22 in practice): the
+# quiet-interaction features (q_*) switch on, letting the model score
+# quiet weeks with different slope/growth weights than viral weeks.
+QUIET_DRIFT_HI = 1.35
+# Training-mean drift, used only when _features() is called without a
+# drift (offline analysis); the live path in rank_games() always passes
+# the week's real drift.
+DRIFT_MEAN = 1.4332986237061582
 T_DRIFT_A = -11.077709
 T_DRIFT_B = 11.664841
 
 # --- fitted model ----------------------------------------------------------
-# Logistic regression (standardised features, L2 = 0.5) fitted on all 2,325
+# Logistic regression (standardised features, L2 = 5.0) fitted on all 2,325
 # eligible games of the 12 public practice snapshots (68 breakouts).
-# Features are computed by _features() below, in this exact order.
+# 39 features: the original 26 plus regime (drift / quiet-interaction)
+# and thresholded-consistency features added in the Dec-6 improvement
+# round (see MODEL.md). Features are computed by _features() below, in
+# this exact order. _features() takes the week's platform drift so the
+# quiet-interaction features can be computed; drift=None (offline
+# analysis only) fills drift with its training mean and the quiet
+# interactions with 0.
 FEATURES = [
     "s_nz7", "r_nz7", "s_nzA", "growth_nz", "fade", "log_L3", "proj_nz",
     "flat_nz", "fav_s", "sess", "log_age", "old61", "m", "rel_vel",
     "young_high", "dsp", "maxshare", "spike_old", "last1_ratio", "s_sq",
     "old_bump", "young_slope", "old_slope", "old", "young", "last_up",
+    "drift", "q_s", "q_growth", "q_relvel", "q_proj", "q_fav", "q_sess",
+    "q_logL3", "up_thr", "down_thr", "rel_vel7", "last3_share",
+    "above_mean7",
 ]
 WEIGHTS = [
-    -0.334914, -0.06054, 0.615226, 0.654371, 0.371565, 0.677515,
-    0.726771, -0.073009, 0.353318, 0.258298, 0.002493, -0.456281,
-    0.11824, 0.404415, -0.003261, 0.13428, -0.057398, -0.4128,
-    0.364686, -0.488626, 0.036297, -0.153291, -0.29929, 0.138385,
-    -0.138385, -0.39217,
+    -0.3076443807458645, -0.09273070889514222, 0.6153848304204224,
+    0.41638839433077957, 0.5022145708460564, 0.9680988430211442,
+    0.6996738341535942, -0.12005822937139349, 0.38438035419138017,
+    0.39986988840960913, -0.08448816272746862, -0.6133818167069218,
+    0.0028539616237028345, 0.5249414288386549, -0.02393712942140427,
+    0.10158042293746816, 0.05499436503479124, -0.3894573605435502,
+    0.26232332546432596, -0.3440783143610154, 0.025882724209255668,
+    -0.15271082356513568, -0.2675748480123152, 0.19269837490089067,
+    -0.19269837490089067, -0.35974115369992327, 0.3699278832302577,
+    -0.4250109588227815, 0.1528910906242771, -0.31318014350124107,
+    0.23101567090286013, -0.09226176025531048, -0.23983065184187352,
+    -0.0365395113971988, 0.42201271052338474, 0.12394385712994524,
+    -0.17367995876159956, -0.10186033310031548, -0.07334425770326342,
 ]
 MEANS = [
-    0.015292, 0.393415, 0.015986, 0.191909, 0.665732, 4.750243,
-    0.266339, 0.089956, 0.053917, 13.879957, 3.651685, 0.373333,
-    11.931613, 1.929504, 0.036129, 5.462796, 0.205903, 0.114601,
-    1.009326, 0.023038, 0.10464, -0.001167, 0.016458, 0.743656,
-    0.256344, 1.376806,
+    0.015291677008927886, 0.39341488790940793, 0.01598563820026616,
+    0.19190933380787498, 0.6657320818703404, 4.750242819366396,
+    0.26633935158705985, 0.08995649027969747, 0.05391700196049442,
+    13.879956989247326, 3.6516849955654798, 0.37333333333333335,
+    11.931612903225806, 1.9295042021614819, 0.03612903225806452,
+    5.462795698924731, 0.20590270507484632, 0.11460058334631672,
+    1.009325821820289, 0.023037635880906335, 0.10464031775337362,
+    -0.0011667264890655872, 0.016458403497993473, 0.7436559139784946,
+    0.2563440860215054, 1.376806479227382, 1.4332986237061582,
+    -0.0050616436625344485, -0.012084266870073763, 0.9409419198081871,
+    0.10687154754445852, 0.027508805188685592, 7.190193548387094,
+    2.4557855902783583, 0.3117214314956237, 0.3241218685734798,
+    1.1108199419050253, 0.35174475606993294, 0.44455709165387014,
 ]
 SDS = [
-    0.151009, 0.329974, 0.100175, 0.820806, 0.223249, 1.56017,
-    0.533637, 0.125605, 0.024218, 7.675152, 1.480906, 0.48369,
-    4.02776, 2.310602, 0.186611, 4.712191, 0.183199, 0.122181,
-    0.291322, 0.057748, 0.223097, 0.079249, 0.128394, 0.436614,
-    0.436614, 3.286744,
+    0.15100927287806187, 0.32997416352854947, 0.10017538114710006,
+    0.8208057791468376, 0.22324936748710209, 1.5601697388941813,
+    0.5336369168855796, 0.12560463410799072, 0.0242183638092732,
+    7.675151527226806, 1.480906495544965, 0.4836895239257903,
+    4.0277599340967605, 2.3106019832824987, 0.18661116066881106,
+    4.712191090378182, 0.18319944135857952, 0.12218073617704699,
+    0.2913216435901995, 0.05774821864194532, 0.22309735691764346,
+    0.07924916366090146, 0.12839379129674006, 0.43661401212433715,
+    0.43661401212433715, 3.2867439658674082, 0.4603449747275057,
+    0.10483542513371742, 0.5053418913431474, 1.9151644128971717,
+    0.35447451428025134, 0.03198143588231961, 8.926613499232952,
+    2.617734929624511, 0.1804538716955183, 0.1777139646644588,
+    0.29620782080906416, 0.2664281523962454, 0.14775699082974453,
 ]
-BIAS = -4.959866958761657
+BIAS = -5.8857822388254455
 
 # DCG rank weights: a pick at rank i (1-based) earns 1 / log2(i + 1).
 _RANK_W = [1.0 / math.log2(i + 2) for i in range(TOP_K)]
@@ -236,11 +275,13 @@ def _ols(xs, ys):
     return slope, max(0.0, 1.0 - sse / sst)
 
 
-def _features(game):
+def _features(game, drift=None):
     """All features are computed on the NONZERO segment of the daily series:
     the days before a game's release are zeros and must not enter any fit
     (they inflate slopes and wreck R^2). Returns None when the game has no
     usable identity or total visits (eligibility cannot be verified).
+    `drift` is the week's platform drift (see _platform_drift); it feeds
+    the regime features (drift itself + the quiet interactions q_*).
     """
     game_id = _lookup(game, ID_ALIASES)
     if game_id is None:
@@ -304,6 +345,54 @@ def _features(game):
     last_up = (nz[-1] / (sum(nz[-3:-1]) / 2.0)) \
         if m >= 3 and sum(nz[-3:-1]) > 0 else 1.0
 
+    # Thresholded up/down shares: a day counts as "up" only on a
+    # meaningful rise (>= 2 visits AND >= 10%). At 0-4 visits/day a
+    # 1-visit wobble is pure noise, so the raw up-day share is not used.
+    if m >= 3:
+        steps = m - 1
+        ups = sum(1 for a, b in zip(nz[:-1], nz[1:])
+                  if b - a >= 2 and b >= 1.10 * a)
+        downs = sum(1 for a, b in zip(nz[:-1], nz[1:])
+                    if a - b >= 2 and b <= 0.90 * a)
+        up_thr = ups / steps
+        down_thr = downs / steps
+    else:
+        up_thr, down_thr = 0.0, 0.0
+    # 7-day / 14-day relative velocity and the last-3-days share of all
+    # nonzero traffic: sustained risers keep most of their traffic
+    # recent; one-day spikes do not.
+    if m >= 7 and sum(daily) > 0:
+        rel_vel7 = (sum(nz[-7:]) / 7.0) / (sum(daily) / n)
+    else:
+        rel_vel7 = 1.0
+    last3_share = (sum(nz[-3:]) / sum(nz)) if nz and sum(nz) > 0 else 0.0
+    if m >= 2:
+        k7 = min(7, m)
+        seg7 = nz[-k7:]
+        mu7 = sum(seg7) / len(seg7)
+        above_mean7 = sum(1 for v in seg7 if v >= mu7) / len(seg7)
+    else:
+        above_mean7 = 0.0
+    # Regime features: the week's drift itself, plus quiet-week
+    # interactions (q_* = feature x 1[drift < 1.35]). Quiet breakouts do
+    # not look like viral-week breakouts — in quiet weeks the slope and
+    # relative-velocity weights flip sign — so the model gets its own
+    # quiet-week deltas instead of one global slope weight.
+    if drift is None:
+        drift_feat = DRIFT_MEAN
+        q_s = q_growth = q_relvel = q_proj = 0.0
+        q_fav = q_sess = q_logL3 = 0.0
+    else:
+        drift_feat = drift
+        q = 1.0 if drift < QUIET_DRIFT_HI else 0.0
+        q_s = s_nz7 * q
+        q_growth = growth_nz * q
+        q_relvel = (last3 / mean14 if mean14 > 0 else 0.0) * q
+        q_proj = proj_nz * q
+        q_fav = fav_s * q
+        q_sess = sess * q
+        q_logL3 = math.log1p(last3) * q  # log_L3, the recent level
+
     return {
         "id": str(game_id),
         "s_nz7": s_nz7, "r_nz7": r_nz7, "s_nzA": s_nzA,
@@ -324,6 +413,11 @@ def _features(game):
         "old_bump": math.exp(-((s_nz7 - 0.15) / 0.08) ** 2) * old,
         "young_slope": s_nz7 * young, "old_slope": s_nz7 * old,
         "old": old, "young": young, "last_up": last_up,
+        "drift": drift_feat, "q_s": q_s, "q_growth": q_growth,
+        "q_relvel": q_relvel, "q_proj": q_proj, "q_fav": q_fav,
+        "q_sess": q_sess, "q_logL3": q_logL3,
+        "up_thr": up_thr, "down_thr": down_thr, "rel_vel7": rel_vel7,
+        "last3_share": last3_share, "above_mean7": above_mean7,
     }
 
 
@@ -371,7 +465,7 @@ def rank_games(payload):
         total = _to_number(_lookup(game, TOTAL_ALIASES))
         if total is None or total >= MAX_TOTAL_VISITS:
             continue
-        feat = _features(game)
+        feat = _features(game, drift)
         if feat is None:
             continue
         scored.append((_prob(feat), feat["id"]))

@@ -24,10 +24,13 @@
 
 ## Model
 
-A logistic regression on 26 features, fitted on all 2,325 eligible games
-of the 12 public practice snapshots (68 breakouts). Weights, means, sds
-and bias are hard-coded in `main.py`; the program is deterministic and
-uses only the Python standard library.
+A logistic regression on 39 features, fitted on all 2,325 eligible games
+of the 12 public practice snapshots (68 breakouts). L2 = 5.0 (stronger
+than the round-1 fit: on 68 positives, heavier shrinkage generalises
+better — leave-one-week-out mean rose from 0.496 at L2 = 0.5 to 0.540
+at L2 = 5.0 on the old feature set). Weights, means, sds and bias are
+hard-coded in `main.py`; the program is deterministic and uses only the
+Python standard library.
 
 ### Features (all on the NONZERO segment of the daily series)
 
@@ -56,6 +59,12 @@ the nonzero days only.
 | `s_sq` | squared recent slope (the slope effect is an inverted U) |
 | `old_bump` | Gaussian bump on the recent slope centred at 0.15 log/day, for full-history games only |
 | `young_slope`, `old_slope`, `old`, `young` | slope split by young / established games |
+| `drift` | the week's platform drift itself (last-day / first-day total daily visits over all games) — lets the intercept shift by regime |
+| `q_s`, `q_growth`, `q_relvel`, `q_proj`, `q_fav`, `q_sess`, `q_logL3` | quiet-week interactions: each base feature × 1[drift < 1.35]. Quiet breakouts do not look like viral-week breakouts (fitted quiet deltas: slope −0.43, relative velocity −0.31, projection +0.23), so the model gets its own quiet-week weights instead of one global slope |
+| `up_thr`, `down_thr` | thresholded up/down share over the nonzero days: a step counts only on a meaningful move (≥ 2 visits AND ≥ 10%). At 0–4 visits/day a 1-visit wobble is pure noise, so the raw up-day share is not used (this is the §3.6 fix: `last_up` stays in the model, `up_thr` carries the robust signal, weight +0.42) |
+| `rel_vel7` | 7-day / 14-day relative velocity (recent level over the last 7 nonzero days vs the 14-day mean) |
+| `last3_share` | last-3-days share of all nonzero traffic |
+| `above_mean7` | share of the last ≤ 7 nonzero days at or above their mean (sustained vs one-day-driven) |
 
 ### What the practice data actually showed
 
@@ -78,6 +87,24 @@ the nonzero days only.
 - Platform drift (total daily visits, last day / first day, over all
   games) separates the weeks cleanly: no-breakout weeks 0.93–0.99,
   quiet weeks 1.17–1.22, normal weeks 1.39–1.61, viral weeks 1.78–2.42.
+- **Quiet weeks were the failure mode.** In leave-one-week-out the old
+  model scored 0.239 mean on quiet weeks (1/3 passing the 0.4 bar):
+  the true breakouts ranked 4th and 10th-or-worse while faster-looking
+  non-breakouts took the top slots — a ranking failure, not a
+  length-policy failure (the chosen lists were already short, k = 2–4).
+  Quiet breakouts grow more steadily and less steeply than viral-week
+  ones, so a single global slope weight misranks them. The Dec-6 round
+  fixes this with the regime features above (drift + quiet
+  interactions) and the thresholded consistency features: LOSO quiet
+  mean 0.239 → 0.565, 3/3 passing. Leave-one-KIND-out (train on 3
+  kinds, test on the 4th) confirms it generalises across regimes:
+  held-out quiet 0.490 (old model 0.317), normal 0.479 (0.478), viral
+  0.567 (0.510). Duplicating quiet-week training rows ×3 was tried
+  and hurt (LOSO 0.522) — dropped. Extra generic interactions
+  (slope × velocity, slope × favorites, …) were tried and hurt the
+  combined model (0.546) — dropped. Extra quiet length-policy caps /
+  minimum-probability thresholds never bound (the expected-score
+  policy already picks short lists in quiet weeks) — not shipped.
 
 ### Output-length policy (the confidence gate)
 
@@ -93,36 +120,43 @@ the nonzero days only.
 ## Validation (leave-one-week-out, official checker)
 
 Fitted on 11 weeks, tested on the held-out week, ×12; score = the kit's
-official checker, bar 0.4 on practice weeks:
+official checker, bar 0.4 on practice weeks. Round-2 model (39 features,
+L2 = 5.0; the round-1 numbers are in parentheses):
 
 | Week | True breakouts | Score | P@5 | Verdict |
 |---|---|---|---|---|
-| p01 (quiet) | 2 | 0.390 | 0.25 | fail |
-| p02 (quiet) | 2 | 0.246 | 0.25 | fail |
-| p03 (quiet) | 3 | 0.704 | 0.67 | pass |
-| p04 (normal) | 5 | 0.562 | 0.40 | pass |
-| p05 (normal) | 4 | 0.546 | 0.40 | pass |
-| p06 (normal) | 7 | 0.378 | 0.40 | fail |
-| p07 (viral) | 15 | 0.628 | 0.80 | pass |
-| p08 (viral) | 14 | 0.789 | 1.00 | pass |
-| p09 (viral) | 16 | 0.687 | 0.80 | pass |
+| p01 (quiet) | 2 | 0.613 (0.390) | 0.20 | pass (was fail) |
+| p02 (quiet) | 2 | 0.613 (0.246) | 0.20 | pass (was fail) |
+| p03 (quiet) | 3 | 0.469 (0.704) | 0.20 | pass |
+| p04 (normal) | 5 | 0.454 (0.562) | 0.40 | pass |
+| p05 (normal) | 4 | 0.521 (0.546) | 0.60 | pass |
+| p06 (normal) | 7 | 0.491 (0.378) | 0.40 | pass (was fail) |
+| p07 (viral) | 15 | 0.637 (0.628) | 0.80 | pass |
+| p08 (viral) | 14 | 0.858 (0.789) | 1.00 | pass |
+| p09 (viral) | 16 | 0.618 (0.687) | 0.60 | pass |
 | p10–p12 (none) | 0 | 1.000 | — | pass (empty list) |
 
-Mean score 0.661 over all 12 weeks (0.548 on breakout weeks),
-mean P@5 0.552 on breakout weeks, 9/13 weeks pass the 0.4 bar.
-For comparison, the round-1 prototype scored 0.318 mean / P@5 0.360
-and passed 4/13 (it read stdin, printed one id per line, and would
-have scored 0 under the real file-in/file-out contract).
+Mean score 0.690 over all 12 weeks (0.586 on breakout weeks, was
+0.548), mean P@5 0.489 on breakout weeks (was 0.552 — P@5 fell
+slightly while the DCG score rose: quiet weeks now output k = 2 with
+the top pick correct, which scores 0.613 but can only put at most 1
+true breakout in the top 5), 12/12 practice weeks pass the 0.4 bar
+in LOSO (was 9/12).
 
-Pass rates at the hidden bars (breakout weeks only): 9/9 at 0.2,
-6/9 at 0.4, 4/9 at 0.6 — expected ≈ 63/90 breakout points plus
-10/10 no-breakout points if the drift gate holds on hidden weeks,
-≈ 73/100.
+The shipped full-fit model (fitted on all 12 weeks) scores, on the
+official checker in-sample: ex1 1.0000, p01 0.6131, p02 0.6131,
+p03 0.4693, p04 0.5087, p05 0.5667, p06 0.4996, p07 0.6371, p08 0.9306,
+p09 0.8205, p10–p12 1.0000 — 13/13 pass, worst runtime 0.31 s/test
+(cap 2 s), byte-identical output on repeat runs.
+
+Pass rates at the hidden bars (breakout weeks only, LOSO): 9/9 at 0.2,
+9/9 at 0.4 (was 6/9), 4/9 at 0.6 — the 0.4-bar improvement is the
+round-2 gain; the 0.6 bar is unchanged. No-breakout weeks still 3/3
+via the drift gate.
 
 ## Known weaknesses
 
-- P@5 ≈ 0.55, not 0.90: the two quietest practice weeks (2 breakouts
-  each) fail the 0.4 bar, and late risers plus near-identical young
+- P@5 ≈ 0.49 (LOSO), not 0.90: late risers plus near-identical young
   launches put a ceiling on precision. The gate in the task brief
   (P@5 ≥ 0.90) is not reachable on this data; the honest reading is
   the bar-pass / expected-points picture above.
@@ -130,8 +164,10 @@ Pass rates at the hidden bars (breakout weeks only): 9/9 at 0.2,
   no-breakout week drifting above 1.08 would cost its 5 points, and a
   hidden quiet week drifting below 1.08 would cost its 6.
 - The model was fitted on 68 positives; weights could shift with more
-  data. Leave-one-KIND-out (train without viral weeks, test on viral)
-  was not run — a residual generalisation risk.
+  data. Leave-one-KIND-out was run in the Dec-6 round (held-out quiet
+  0.490, normal 0.479, viral 0.567) — a residual generalisation risk
+  remains, and LOSO gains on 12 weeks may shrink on the 15 hidden
+  breakout weeks.
 - Python 3.13 (the grading runtime) was not available on this VM; the
   program is stdlib-only (`json`, `math`, `os`, `sys`) with no
   version-specific syntax, so the risk is low but untested (see README).

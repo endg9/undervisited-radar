@@ -30,13 +30,13 @@ nothing breaks out.
 
 ## How it works
 
-A logistic regression (26 features, fitted on the 12 public practice
+A logistic regression (39 features, fitted on the 12 public practice
 snapshots in the competition kit) scores every eligible game; a
 platform-drift gate abstains on no-breakout weeks, and the output length
 is chosen to maximise the expected DCG score for the estimated number of
 breakouts that week. See `MODEL.md` for the features, the calibration,
-and the honest limits (leave-one-week-out: mean score 0.661, P@5 0.552,
-9/13 practice weeks pass the 0.4 bar).
+and the honest limits (leave-one-week-out: mean score 0.690, P@5 0.489,
+12/12 practice weeks pass the 0.4 bar).
 
 ## Files
 
